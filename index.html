@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Складський пошук — NSN, Опис, Місце</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .drop-zone-active {
+      border-color: #2563eb !important;
+      background-color: #eff6ff !important;
+    }
+    mark {
+      background-color: #fef08a;
+      color: #713f12;
+      padding: 0 2px;
+      border-radius: 3px;
+    }
+    .fade-in {
+      animation: fadeIn 0.18s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="package-search" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-semibold text-slate-900 leading-tight truncate">
+            <span class="sm:hidden">Склад</span>
+            <span class="hidden sm:inline">Складський пошук</span>
+          </h1>
+          <p class="text-xs text-slate-500 truncate hidden sm:block">Пошук за NSN, описом та складським місцем</p>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg shrink-0">
+        <button id="tab-search" type="button" class="px-3.5 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 bg-white text-slate-900 shadow-sm">
+          <i data-lucide="search" class="w-4 h-4"></i>
+          <span>Пошук</span>
+        </button>
+        <button id="tab-import" type="button" class="px-3.5 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span>Імпорт</span>
+          <span id="import-badge" class="ml-0.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 tabular-nums">0/2</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- Demo Banner (hidden once user imports real data) -->
+    <div id="demo-banner" class="hidden mb-5 bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-start gap-2.5 text-sm text-amber-900">
+        <i data-lucide="info" class="w-4 h-4 mt-0.5 shrink-0 text-amber-600"></i>
+        <p>Завантажено <strong>демо-зразок</strong> із вашого прикладу таблиці (Склад 1), щоб ви могли одразу перевірити пошук. Перейдіть на вкладку <strong>«Імпорт»</strong>, щоб завантажити ваші два файли Excel або CSV/TSV.</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-banner-import" type="button" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium rounded-lg transition-colors">
+          Імпортувати файли
+        </button>
+        <button id="btn-banner-dismiss" type="button" class="p-1.5 text-amber-700 hover:bg-amber-100 rounded-lg transition-colors" title="Закрити">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- VIEW: SEARCH -->
+    <section id="view-search" class="space-y-6">
+
+      <!-- Step 1: Select Warehouse -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center justify-between gap-3 mb-3.5">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0">1</span>
+            <h2 class="text-sm font-semibold text-slate-900">Оберіть склад</h2>
+          </div>
+          <button id="btn-reset-warehouse" type="button" class="hidden text-xs text-slate-500 hover:text-slate-800 underline underline-offset-2">
+            Скинути вибір
+          </button>
+        </div>
+
+        <div id="warehouse-selector" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- Step 2: Search -->
+      <div id="search-panel" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm transition-opacity">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-2">
+            <span id="step-2-num" class="w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-bold flex items-center justify-center shrink-0 transition-colors">2</span>
+            <h2 class="text-sm font-semibold text-slate-900">Пошук позицій</h2>
+            <span id="selected-wh-pill" class="hidden text-xs font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200"></span>
+          </div>
+
+          <!-- Search Mode Pills -->
+          <div id="search-modes" class="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg">
+            <button data-mode="nsn" type="button" class="mode-btn px-3 py-1 rounded-md text-xs font-medium transition-colors bg-white text-slate-900 shadow-sm">
+              NSN (повний / ост. 4)
+            </button>
+            <button data-mode="desc" type="button" class="mode-btn px-3 py-1 rounded-md text-xs font-medium transition-colors text-slate-600 hover:text-slate-900">
+              Опис / назва
+            </button>
+            <button data-mode="loc" type="button" class="mode-btn px-3 py-1 rounded-md text-xs font-medium transition-colors text-slate-600 hover:text-slate-900">
+              Місце (точне)
+            </button>
+          </div>
+        </div>
+
+        <!-- Search Input Row -->
+        <div class="relative flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="search-input"
+              type="text"
+              disabled
+              placeholder="Спочатку оберіть склад вище..."
+              class="w-full pl-10 pr-10 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+            />
+            <button
+              id="btn-clear-search"
+              type="button"
+              class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-0.5 rounded"
+              title="Очистити пошук"
+            >
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <button
+            id="btn-show-all"
+            type="button"
+            disabled
+            class="px-4 py-2.5 text-sm font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0 flex items-center justify-center gap-1.5"
+          >
+            <i data-lucide="list" class="w-4 h-4"></i>
+            <span>Весь список</span>
+          </button>
+        </div>
+
+        <!-- Mode Helper Hint -->
+        <p id="mode-hint" class="mt-2.5 text-xs text-slate-500 flex items-center gap-1.5">
+          <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+          <span>Оберіть склад, щоб активувати пошук за повним NSN, останніми 4 цифрами, назвою або точним номером місця.</span>
+        </p>
+      </div>
+
+      <!-- Results Section -->
+      <div id="results-wrapper" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden fade-in">
+        <!-- Results Toolbar -->
+        <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="text-sm font-semibold text-slate-900">
+              Знайдено: <span id="results-count" class="tabular-nums text-blue-700">0</span>
+            </span>
+            <span id="dup-summary-badge" class="hidden text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200"></span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="btn-export-csv" type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-1.5">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>Експорт CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Desktop Table (Exact Sequence: NSN, Опис, Кількість, Місце, Ціна) -->
+        <div class="hidden md:block overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th class="py-3 px-4 w-[18%]">NSN</th>
+                <th class="py-3 px-4 w-[38%]">Опис</th>
+                <th class="py-3 px-4 w-[14%] text-right">Кількість</th>
+                <th class="py-3 px-4 w-[15%]">Місце</th>
+                <th class="py-3 px-4 w-[15%] text-right">Ціна</th>
+              </tr>
+            </thead>
+            <tbody id="results-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+
+        <!-- Mobile Cards (Same Sequence: NSN, Опис, Кількість, Місце, Ціна) -->
+        <div id="results-cards" class="md:hidden divide-y divide-slate-100"></div>
+
+        <!-- Empty State -->
+        <div id="results-empty" class="hidden py-12 px-4 text-center">
+          <div class="w-11 h-11 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="search-x" class="w-5 h-5"></i>
+          </div>
+          <p class="text-sm font-medium text-slate-800">Нічого не знайдено</p>
+          <p id="results-empty-hint" class="text-xs text-slate-500 mt-1 max-w-md mx-auto">Спробуйте змінити запит або режим пошуку.</p>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- VIEW: IMPORT -->
+    <section id="view-import" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold text-slate-900">Імпорт файлів складів</h2>
+          <p class="text-sm text-slate-500 mt-0.5">Підтримуються файли <strong>.xlsx, .xls, .csv, .tsv, .txt</strong> або вставка таблиці прямо з Excel.</p>
+        </div>
+        <button id="btn-back-to-search" type="button" class="px-4 py-2 text-sm font-medium rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors flex items-center justify-center gap-1.5 shrink-0">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          <span>До пошуку</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5" id="import-slots-container">
+        <!-- Slot 1 & Slot 2 rendered dynamically -->
+      </div>
+
+      <!-- Expected Columns Reference -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <h3 class="text-sm font-semibold text-slate-900 mb-2 flex items-center gap-2">
+          <i data-lucide="table-2" class="w-4 h-4 text-blue-600"></i>
+          <span>Розпізнавання колонок (автоматично)</span>
+        </h3>
+        <p class="text-xs text-slate-500 mb-3">Система автоматично знаходить потрібні стовпці у вашому файлі, навіть якщо їх порядок змінено або в заголовках є переноси рядків:</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 text-xs">
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div class="font-semibold text-slate-800">1. NSN</div>
+            <div class="text-slate-500 mt-0.5">NSN код матер.</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div class="font-semibold text-slate-800">2. Опис</div>
+            <div class="text-slate-500 mt-0.5">Опис матеріалу</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div class="font-semibold text-slate-800">3. Кількість</div>
+            <div class="text-slate-500 mt-0.5">Загальний запас + од. вим.</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div class="font-semibold text-slate-800">4. Місце</div>
+            <div class="text-slate-500 mt-0.5">Складське місце</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div class="font-semibold text-slate-800">5. Ціна</div>
+            <div class="text-slate-500 mt-0.5">Рухлива ціна</div>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-3">Усі інші колонки (Завод, Номер складу, Тип зберігання, Матеріал, Розмір, Партія, Доступний запас тощо) також зберігаються — натисніть на будь-який рядок у результатах пошуку, щоб побачити повну картку позиції.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Paste Data Modal -->
+  <div id="paste-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-base font-semibold text-slate-900">Вставити таблицю — <span id="paste-modal-wh-name"></span></h3>
+        <button id="btn-close-paste-modal" type="button" class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3">
+        <p class="text-xs text-slate-500">Скопіюйте рядки разом із заголовком із Excel / SAP / Google Sheets і вставте сюди (розділювач табуляція, крапка з комою або кома визначається автоматично):</p>
+        <textarea id="paste-textarea" rows="9" placeholder="Завод&#9;Номер складу&#9;Тип зберігання&#9;Складське місце&#9;...&#10;LCBY&#9;405&#9;005&#9;07-A-12&#9;..." class="w-full p-3 text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"></textarea>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="btn-cancel-paste" type="button" class="px-4 py-2 text-sm font-medium rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50">Скасувати</button>
+          <button id="btn-confirm-paste" type="button" class="px-4 py-2 text-sm font-medium rounded-xl bg-blue-600 hover:bg-blue-700 text-white">Імпортувати текст</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row Detail Modal -->
+  <div id="detail-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs font-mono font-semibold text-blue-700" id="detail-nsn"></div>
+          <h3 class="text-base font-semibold text-slate-900 mt-0.5 leading-snug" id="detail-desc"></h3>
+        </div>
+        <button id="btn-close-detail" type="button" class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg shrink-0">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Main 5 summary cards -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <div class="text-[11px] text-slate-500 font-medium">Кількість</div>
+            <div class="text-sm font-semibold text-slate-900 mt-0.5 tabular-nums" id="detail-qty"></div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <div class="text-[11px] text-slate-500 font-medium">Місце</div>
+            <div class="text-sm font-semibold text-slate-900 mt-0.5 tabular-nums" id="detail-loc"></div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <div class="text-[11px] text-slate-500 font-medium">Ціна</div>
+            <div class="text-sm font-semibold text-slate-900 mt-0.5 tabular-nums" id="detail-price"></div>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Усі дані з файлу</h4>
+          <div id="detail-all-fields" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs"></div>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+        <button id="btn-copy-nsn" type="button" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 flex items-center gap-1.5">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>Копіювати NSN</span>
+        </button>
+        <button id="btn-close-detail-footer" type="button" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-900 text-white">
+          Закрити
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <script>
+    // =========================================================
+    // State & Persistence
+    // =========================================================
+    const STORAGE_KEY = 'warehouse_nsn_lookup_v1';
+
+    const DEFAULT_WAREHOUSES = [
+      {
+        id: 'wh1',
+        name: 'Склад 1 (LCBY · 405)',
+        fileName: 'Зразок з вашого повідомлення',
+        updatedAt: null,
+        isDemo: true,
+        items: [
+          {
+            _id: 'demo-1',
+            nsn: 'Y-20058741',
+            desc: 'ІНСТРУКЦІЯ ВИКОРИСТАННЯ',
+            qty: 5,
+            qtyRaw: '5,000',
+            unit: 'шт',
+            loc: '07-A-12',
+            price: 2750,
+            priceRaw: '2 750,00',
+            raw: {
+              'Завод': 'LCBY',
+              'Номер складу': '405',
+              'Тип зберігання': '005',
+              'Складське місце': '07-A-12',
+              'Ном.докум.ост.зміни зап.в кільк.': '2826',
+              'Матеріал': '20058741',
+              'Опис матеріалу': 'ІНСТРУКЦІЯ ВИКОРИСТАННЯ',
+              'NSN код матер.': 'Y-20058741',
+              'Розмір': '',
+              'Партія': '1000097637',
+              'Загальний запас': '5,000',
+              'Базова один.виміру': 'шт',
+              'Доступний запас': '5,000',
+              'Зап.для складування': '0,000',
+              'Кільк.комплектув.': '0,000',
+              'Блок.відп.зі скл.': '',
+              'Рухлива ціна': '2 750,00'
+            }
+          }
+        ]
+      },
+      {
+        id: 'wh2',
+        name: 'Склад 2',
+        fileName: '',
+        updatedAt: null,
+        isDemo: false,
+        items: []
+      }
+    ];
+
+    let state = {
+      activeTab: 'search',
+      selectedWhId: null,
+      searchMode: 'nsn', // 'nsn' | 'desc' | 'loc'
+      query: '',
+      showAll: false,
+      bannerDismissed: false,
+      pasteTargetWhId: null,
+      currentDetailItem: null,
+      lastResults: [],
+      warehouses: JSON.parse(JSON.stringify(DEFAULT_WAREHOUSES))
+    };
+
+    const IDB_NAME = 'warehouse_nsn_db_v1';
+    const IDB_STORE = 'app_state';
+    const IDB_KEY = 'main';
+
+    function openAppDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error('IndexedDB недоступний'));
+          return;
+        }
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('Помилка відкриття бази браузера'));
+      });
+    }
+
+    async function idbGet(key) {
+      const db = await openAppDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const store = tx.objectStore(IDB_STORE);
+        const req = store.get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function idbSet(key, val) {
+      const db = await openAppDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        const store = tx.objectStore(IDB_STORE);
+        const req = store.put(val, key);
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function loadStateFromStorage() {
+      try {
+        const saved = await idbGet(IDB_KEY);
+        if (saved && Array.isArray(saved.warehouses) && saved.warehouses.length === 2) {
+          state.warehouses = saved.warehouses;
+          state.bannerDismissed = !!saved.bannerDismissed;
+          renderAll();
+          return;
+        }
+      } catch (e) {
+        console.warn('IndexedDB load failed, falling back to localStorage:', e);
+      }
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (saved && Array.isArray(saved.warehouses) && saved.warehouses.length === 2) {
+          state.warehouses = saved.warehouses;
+          state.bannerDismissed = !!saved.bannerDismissed;
+          renderAll();
+        }
+      } catch (e) {
+        console.warn('localStorage load failed:', e);
+      }
+    }
+
+    async function saveStateToStorage() {
+      const data = {
+        warehouses: state.warehouses,
+        bannerDismissed: state.bannerDismissed
+      };
+      try {
+        await idbSet(IDB_KEY, data);
+        return;
+      } catch (e) {
+        console.warn('IndexedDB save failed, trying localStorage:', e);
+      }
+
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (e) {
+        showToast('Дані завантажено в пам’ять, але браузер не дозволив автозбереження.', 'warning');
+      }
+    }
+
+    // =========================================================
+    // Parsing Utilities (SAP / Excel / CSV / TSV)
+    // =========================================================
+    function pluralPos(n) {
+      const a = Math.abs(n) % 100;
+      const b = a % 10;
+      if (a > 10 && a < 20) return 'позицій';
+      if (b > 1 && b < 5) return 'позиції';
+      if (b === 1) return 'позиція';
+      return 'позицій';
+    }
+
+    function cleanStr(val) {
+      if (val === null || val === undefined) return '';
+      return String(val).replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function normalizeHeader(h) {
+      return cleanStr(h).toLowerCase().replace(/[._,;:()[\]{}"'«»]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function parseNumber(val) {
+      if (typeof val === 'number' && !Number.isNaN(val)) return val;
+      const s = cleanStr(val).replace(/\s+/g, '');
+      if (!s) return NaN;
+      // Handle Ukrainian/European decimal comma vs dot
+      let norm = s;
+      if (norm.includes(',') && norm.includes('.')) {
+        if (norm.lastIndexOf(',') > norm.lastIndexOf('.')) {
+          norm = norm.replace(/\./g, '').replace(',', '.');
+        } else {
+          norm = norm.replace(/,/g, '');
+        }
+      } else if (norm.includes(',')) {
+        norm = norm.replace(',', '.');
+      }
+      const n = parseFloat(norm);
+      return Number.isNaN(n) ? NaN : n;
+    }
+
+    function formatQty(item) {
+      const unit = item.unit ? ' ' + item.unit : '';
+      if (!Number.isNaN(item.qty) && item.qty !== null && item.qty !== undefined) {
+        const formatted = Number.isInteger(item.qty)
+          ? item.qty.toLocaleString('uk-UA')
+          : item.qty.toLocaleString('uk-UA', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+        return formatted + unit;
+      }
+      return (item.qtyRaw || '—') + (item.qtyRaw ? unit : '');
+    }
+
+    function formatPrice(item) {
+      if (!Number.isNaN(item.price) && item.price !== null && item.price !== undefined) {
+        return item.price.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+      return item.priceRaw || '—';
+    }
+
+    function detectColumnMapping(headers) {
+      const normHeaders = headers.map(normalizeHeader);
+      const map = {
+        nsn: -1,
+        desc: -1,
+        qty: -1,
+        availQty: -1,
+        unit: -1,
+        loc: -1,
+        price: -1,
+        plant: -1,
+        whNum: -1,
+        material: -1
+      };
+
+      normHeaders.forEach((nh, idx) => {
+        if (map.nsn === -1 && nh.includes('nsn')) map.nsn = idx;
+        if (map.desc === -1 && (nh.includes('опис') || nh.includes('назва') || nh.includes('description'))) map.desc = idx;
+        if (map.loc === -1 && (nh.includes('складське місце') || nh.includes('місце') || nh.includes('storage bin') || nh.includes('комірка'))) map.loc = idx;
+        if (map.price === -1 && (nh.includes('рухлива ціна') || nh.includes('ціна') || nh.includes('price'))) map.price = idx;
+        if (map.qty === -1 && (nh.includes('загальний запас') || nh.includes('кількість') || nh.includes('total stock') || nh === 'запас')) map.qty = idx;
+        if (map.availQty === -1 && nh.includes('доступний запас')) map.availQty = idx;
+        if (map.unit === -1 && (nh.includes('базова один') || nh.includes('один вимір') || nh.includes('од вим') || nh === 'unit' || nh === 'uom')) map.unit = idx;
+        if (map.plant === -1 && nh === 'завод') map.plant = idx;
+        if (map.whNum === -1 && nh.includes('номер складу')) map.whNum = idx;
+        if (map.material === -1 && nh === 'матеріал') map.material = idx;
+      });
+
+      // Fallback qty to available stock if total stock wasn't found
+      if (map.qty === -1 && map.availQty !== -1) map.qty = map.availQty;
+      // Fallback desc to material if no explicit desc column
+      if (map.desc === -1 && map.material !== -1) map.desc = map.material;
+
+      return map;
+    }
+
+    function rowsToItems(matrix) {
+      if (!matrix || matrix.length === 0) return { items: [], headers: [], detectedMeta: '' };
+
+      // Find header row (first row among first 5 that matches at least 2 known keywords)
+      let headerRowIdx = 0;
+      let bestScore = -1;
+      for (let r = 0; r < Math.min(matrix.length, 6); r++) {
+        const row = matrix[r];
+        if (!Array.isArray(row)) continue;
+        const m = detectColumnMapping(row);
+        const score = ['nsn', 'desc', 'qty', 'loc', 'price'].filter(k => m[k] !== -1).length;
+        if (score > bestScore) {
+          bestScore = score;
+          headerRowIdx = r;
+        }
+      }
+
+      const rawHeaders = matrix[headerRowIdx].map(h => cleanStr(h) || 'Колонка');
+      const map = detectColumnMapping(rawHeaders);
+
+      if (bestScore < 2) {
+        throw new Error('Не вдалося розпізнати заголовки колонок (NSN, Опис, Загальний запас, Складське місце, Ціна). Перевірте формат файлу.');
+      }
+
+      const items = [];
+      let firstPlant = '';
+      let firstWhNum = '';
+
+      for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+        const row = matrix[r];
+        if (!Array.isArray(row)) continue;
+
+        const hasContent = row.some(cell => cleanStr(cell) !== '');
+        if (!hasContent) continue;
+
+        const nsn = map.nsn !== -1 ? cleanStr(row[map.nsn]) : '';
+        const desc = map.desc !== -1 ? cleanStr(row[map.desc]) : '';
+        const loc = map.loc !== -1 ? cleanStr(row[map.loc]) : '';
+        const qtyRaw = map.qty !== -1 ? cleanStr(row[map.qty]) : '';
+        const unit = map.unit !== -1 ? cleanStr(row[map.unit]) : '';
+        const priceRaw = map.price !== -1 ? cleanStr(row[map.price]) : '';
+
+        // Skip completely empty business rows
+        if (!nsn && !desc && !loc) continue;
+
+        if (!firstPlant && map.plant !== -1) firstPlant = cleanStr(row[map.plant]);
+        if (!firstWhNum && map.whNum !== -1) firstWhNum = cleanStr(row[map.whNum]);
+
+        const rawObj = {};
+        rawHeaders.forEach((h, i) => {
+          const val = cleanStr(row[i]);
+          const key = rawObj[h] !== undefined ? `${h} (${i + 1})` : h;
+          rawObj[key] = val;
+        });
+
+        items.push({
+          _id: `${Date.now()}-${r}-${Math.random().toString(36).slice(2, 6)}`,
+          nsn,
+          desc,
+          qty: parseNumber(qtyRaw),
+          qtyRaw,
+          unit,
+          loc,
+          price: parseNumber(priceRaw),
+          priceRaw,
+          raw: rawObj
+        });
+      }
+
+      const detectedMeta = [firstPlant, firstWhNum].filter(Boolean).join(' · ');
+      return { items, headers: rawHeaders, detectedMeta };
+    }
+
+    function parseDelimitedText(text) {
+      const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+      if (!normalized) return [];
+
+      // Try to detect delimiter from first non-empty lines
+      const sample = normalized.split('\n').slice(0, 5).join('\n');
+      const counts = {
+        '\t': (sample.match(/\t/g) || []).length,
+        ';': (sample.match(/;/g) || []).length,
+        ',': (sample.match(/,/g) || []).length
+      };
+      let delim = '\t';
+      if (counts[';'] > counts['\t'] && counts[';'] >= counts[',']) delim = ';';
+      else if (counts[','] > counts['\t'] && counts[','] > counts[';']) delim = ',';
+
+      // Robust CSV/TSV parser supporting quoted multiline headers (like SAP exports)
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < normalized.length; i++) {
+        const ch = normalized[i];
+        const next = normalized[i + 1];
+
+        if (ch === '"') {
+          if (inQuotes && next === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === delim && !inQuotes) {
+          row.push(field);
+          field = '';
+        } else if (ch === '\n' && !inQuotes) {
+          row.push(field);
+          rows.push(row);
+          row = [];
+          field = '';
+        } else {
+          field += ch;
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field);
+        rows.push(row);
+      }
+
+      return rows;
+    }
+
+    async function handleFileImport(whId, file) {
+      if (!file) return;
+      const wh = state.warehouses.find(w => w.id === whId);
+      if (!wh) return;
+
+      try {
+        const ext = file.name.split('.').pop().toLowerCase();
+        let matrix = [];
+
+        if (ext === 'xlsx' || ext === 'xls') {
+          if (typeof XLSX === 'undefined') {
+            throw new Error('Бібліотека Excel (SheetJS) не завантажилась. Перевірте інтернет або збережіть файл у форматі CSV/TSV.');
+          }
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array' });
+          const firstSheet = wb.SheetNames[0];
+          const ws = wb.Sheets[firstSheet];
+          matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+        } else {
+          const text = await file.text();
+          matrix = parseDelimitedText(text);
+        }
+
+        const { items, detectedMeta } = rowsToItems(matrix);
+        if (items.length === 0) {
+          throw new Error('Файл не містить рядків із даними.');
+        }
+
+        wh.items = items;
+        wh.fileName = file.name;
+        wh.isDemo = false;
+        wh.updatedAt = new Date().toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        if (detectedMeta && (wh.name === 'Склад 1' || wh.name === 'Склад 2' || wh.name === 'Склад 1 (LCBY · 405)')) {
+          const num = whId === 'wh1' ? '1' : '2';
+          wh.name = `Склад ${num} (${detectedMeta})`;
+        }
+
+        saveStateToStorage();
+        renderAll();
+        showToast(`Імпортовано ${items.length.toLocaleString('uk-UA')} поз. у «${wh.name}»`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || 'Помилка під час читання файлу.', 'error');
+      }
+    }
+
+    function handlePasteImport(whId, rawText) {
+      const wh = state.warehouses.find(w => w.id === whId);
+      if (!wh) return;
+      try {
+        const matrix = parseDelimitedText(rawText);
+        const { items, detectedMeta } = rowsToItems(matrix);
+        if (items.length === 0) {
+          throw new Error('Не знайдено жодного рядка з даними.');
+        }
+        wh.items = items;
+        wh.fileName = 'Вставлено з буфера обміну';
+        wh.isDemo = false;
+        wh.updatedAt = new Date().toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        if (detectedMeta && (wh.name === 'Склад 1' || wh.name === 'Склад 2' || wh.name === 'Склад 1 (LCBY · 405)')) {
+          const num = whId === 'wh1' ? '1' : '2';
+          wh.name = `Склад ${num} (${detectedMeta})`;
+        }
+        saveStateToStorage();
+        closePasteModal();
+        renderAll();
+        showToast(`Імпортовано ${items.length.toLocaleString('uk-UA')} поз. у «${wh.name}»`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Не вдалося розібрати вставлений текст.', 'error');
+      }
+    }
+
+    // =========================================================
+    // Search & Duplicate Detection
+    // =========================================================
+    function normalizeNsn(s) {
+      return cleanStr(s).toUpperCase().replace(/[\s\-–—_]/g, '');
+    }
+
+    function getFilteredItems() {
+      const wh = state.warehouses.find(w => w.id === state.selectedWhId);
+      if (!wh) return [];
+
+      if (state.showAll) return wh.items;
+
+      const q = cleanStr(state.query);
+      if (!q) return [];
+
+      const qUpper = q.toUpperCase();
+      const qNorm = normalizeNsn(q);
+
+      if (state.searchMode === 'nsn') {
+        const isLast4 = qNorm.length === 4;
+        return wh.items.filter(item => {
+          const itemNsnRaw = cleanStr(item.nsn).toUpperCase();
+          const itemNsnNorm = normalizeNsn(item.nsn);
+          if (!itemNsnNorm) return false;
+
+          // Full exact match (raw or normalized without hyphens/spaces)
+          if (itemNsnRaw === qUpper || itemNsnNorm === qNorm) return true;
+
+          // Last 4 digits match (or last 4 characters)
+          if (isLast4 && itemNsnNorm.endsWith(qNorm)) return true;
+
+          // Also match if user entered partial NSN >= 4 chars (shows similar NSN list!)
+          if (qNorm.length >= 4 && itemNsnNorm.includes(qNorm)) return true;
+
+          return false;
+        });
+      }
+
+      if (state.searchMode === 'desc') {
+        const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+        return wh.items.filter(item => {
+          const d = (item.desc || '').toLowerCase();
+          return tokens.every(t => d.includes(t));
+        });
+      }
+
+      if (state.searchMode === 'loc') {
+        // Strictly FULL exact match only (case-insensitive, trimmed)
+        return wh.items.filter(item => cleanStr(item.loc).toUpperCase() === qUpper);
+      }
+
+      return [];
+    }
+
+    function computeDuplicates(items) {
+      const nsnCounts = {};
+      const descCounts = {};
+      items.forEach(item => {
+        const nk = normalizeNsn(item.nsn);
+        if (nk) nsnCounts[nk] = (nsnCounts[nk] || 0) + 1;
+        const dk = cleanStr(item.desc).toLowerCase();
+        if (dk) descCounts[dk] = (descCounts[dk] || 0) + 1;
+      });
+      return { nsnCounts, descCounts };
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function highlightText(text, query, mode) {
+      const safe = escapeHtml(text || '—');
+      const q = cleanStr(query);
+      if (!q || !text || state.showAll) return safe;
+
+      if (mode === 'desc') {
+        const tokens = q.split(/\s+/).filter(Boolean).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        if (tokens.length === 0) return safe;
+        const re = new RegExp(`(${tokens.join('|')})`, 'gi');
+        return safe.replace(re, '<mark>$1</mark>');
+      }
+
+      if (mode === 'nsn' && text.length >= 4) {
+        const escapedQ = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`(${escapedQ})`, 'gi');
+        if (re.test(safe)) return safe.replace(re, '<mark>$1</mark>');
+      }
+
+      return safe;
+    }
+
+    // =========================================================
+    // Rendering
+    // =========================================================
+    function renderAll() {
+      renderTabs();
+      renderDemoBanner();
+      renderWarehouseSelector();
+      renderSearchPanelState();
+      renderResults();
+      renderImportSlots();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderTabs() {
+      const tabSearch = document.getElementById('tab-search');
+      const tabImport = document.getElementById('tab-import');
+      const viewSearch = document.getElementById('view-search');
+      const viewImport = document.getElementById('view-import');
+      const badge = document.getElementById('import-badge');
+
+      const realLoaded = state.warehouses.filter(w => w.items.length > 0).length;
+      badge.textContent = `${realLoaded}/2`;
+      badge.className = realLoaded === 2
+        ? 'ml-0.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 tabular-nums'
+        : 'ml-0.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 tabular-nums';
+
+      if (state.activeTab === 'search') {
+        viewSearch.classList.remove('hidden');
+        viewImport.classList.add('hidden');
+        tabSearch.className = 'px-3.5 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 bg-white text-slate-900 shadow-sm';
+        tabImport.className = 'px-3.5 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+      } else {
+        viewSearch.classList.add('hidden');
+        viewImport.classList.remove('hidden');
+        tabImport.className = 'px-3.5 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 bg-white text-slate-900 shadow-sm';
+        tabSearch.className = 'px-3.5 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+      }
+    }
+
+    function renderDemoBanner() {
+      const hasDemo = state.warehouses.some(w => w.isDemo && w.items.length > 0);
+      const banner = document.getElementById('demo-banner');
+      if (hasDemo && !state.bannerDismissed && state.activeTab === 'search') {
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function renderWarehouseSelector() {
+      const container = document.getElementById('warehouse-selector');
+      const resetBtn = document.getElementById('btn-reset-warehouse');
+      resetBtn.classList.toggle('hidden', !state.selectedWhId);
+
+      container.innerHTML = state.warehouses.map(wh => {
+        const isSelected = state.selectedWhId === wh.id;
+        const hasData = wh.items.length > 0;
+        const borderClass = isSelected
+          ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/20'
+          : hasData
+            ? 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50/80'
+            : 'border-dashed border-slate-300 bg-slate-50/60 hover:border-slate-400';
+
+        return `
+          <div
+            data-wh-id="${wh.id}"
+            class="wh-card cursor-pointer rounded-xl border p-4 transition-all flex items-start justify-between gap-3 ${borderClass}"
+          >
+            <div class="flex items-start gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${isSelected ? 'bg-blue-600 text-white' : hasData ? 'bg-slate-100 text-slate-700' : 'bg-slate-200/70 text-slate-400'}">
+                <i data-lucide="warehouse" class="w-5 h-5"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(wh.name)}</span>
+                  ${wh.isDemo && hasData ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 uppercase">Демо</span>' : ''}
+                </div>
+                ${hasData ? `
+                  <p class="text-xs text-slate-600 mt-0.5 tabular-nums">${wh.items.length.toLocaleString('uk-UA')} ${pluralPos(wh.items.length)}</p>
+                  <p class="text-[11px] text-slate-400 mt-0.5 truncate">${escapeHtml(wh.fileName || 'Файл завантажено')}</p>
+                ` : `
+                  <p class="text-xs text-slate-500 mt-0.5">Файл ще не завантажено</p>
+                  <button type="button" data-go-import="${wh.id}" class="mt-1.5 text-xs font-medium text-blue-600 hover:text-blue-800 underline underline-offset-2">
+                    Імпортувати файл →
+                  </button>
+                `}
+              </div>
+            </div>
+            <div class="shrink-0 mt-1">
+              ${isSelected
+                ? '<div class="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center"><i data-lucide="check" class="w-3.5 h-3.5"></i></div>'
+                : '<div class="w-5 h-5 rounded-full border-2 border-slate-300"></div>'}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.querySelectorAll('.wh-card').forEach(card => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('[data-go-import]')) {
+            e.stopPropagation();
+            state.activeTab = 'import';
+            renderAll();
+            return;
+          }
+          const whId = card.dataset.whId;
+          const wh = state.warehouses.find(w => w.id === whId);
+          if (!wh || wh.items.length === 0) {
+            showToast('Цей склад порожній. Спочатку імпортуйте файл на вкладці «Імпорт».', 'warning');
+            return;
+          }
+          state.selectedWhId = whId;
+          state.showAll = false;
+          renderAll();
+          const input = document.getElementById('search-input');
+          if (input) setTimeout(() => input.focus(), 40);
+        });
+      });
+    }
+
+    function renderSearchPanelState() {
+      const wh = state.warehouses.find(w => w.id === state.selectedWhId);
+      const stepNum = document.getElementById('step-2-num');
+      const pill = document.getElementById('selected-wh-pill');
+      const input = document.getElementById('search-input');
+      const showAllBtn = document.getElementById('btn-show-all');
+      const clearBtn = document.getElementById('btn-clear-search');
+      const hint = document.getElementById('mode-hint');
+
+      // Update mode buttons
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        const active = btn.dataset.mode === state.searchMode;
+        btn.disabled = !wh;
+        btn.className = active
+          ? 'mode-btn px-3 py-1 rounded-md text-xs font-medium transition-colors bg-white text-slate-900 shadow-sm disabled:opacity-50'
+          : 'mode-btn px-3 py-1 rounded-md text-xs font-medium transition-colors text-slate-600 hover:text-slate-900 disabled:opacity-50';
+      });
+
+      if (!wh) {
+        stepNum.className = 'w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-bold flex items-center justify-center shrink-0 transition-colors';
+        pill.classList.add('hidden');
+        input.disabled = true;
+        input.value = state.query;
+        input.placeholder = 'Спочатку оберіть склад вище...';
+        showAllBtn.disabled = true;
+        clearBtn.classList.add('hidden');
+        hint.innerHTML = '<i data-lucide="lightbulb" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span>Оберіть склад, щоб активувати пошук за повним NSN, останніми 4 цифрами, назвою або точним номером місця.</span>';
+        return;
+      }
+
+      stepNum.className = 'w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0 transition-colors';
+      pill.textContent = wh.name;
+      pill.classList.remove('hidden');
+      input.disabled = false;
+      input.classList.remove('bg-slate-50');
+      input.classList.add('bg-white');
+      if (input.value !== state.query) input.value = state.query;
+      showAllBtn.disabled = false;
+      clearBtn.classList.toggle('hidden', !state.query && !state.showAll);
+
+      if (state.searchMode === 'nsn') {
+        input.placeholder = 'Введіть повний NSN (напр. Y-20058741) або останні 4 цифри (8741)...';
+        hint.innerHTML = '<i data-lucide="info" class="w-3.5 h-3.5 text-blue-500 shrink-0"></i><span>Пошук за повним NSN або останніми 4 цифрами. Дублікати та схожі NSN відображаються повним списком.</span>';
+      } else if (state.searchMode === 'desc') {
+        input.placeholder = 'Введіть повну або часткову назву (напр. ІНСТРУКЦІЯ)...';
+        hint.innerHTML = '<i data-lucide="info" class="w-3.5 h-3.5 text-blue-500 shrink-0"></i><span>Регістр не має значення. Можна вводити кілька слів — покажуться всі збіги та схожі позиції.</span>';
+      } else {
+        input.placeholder = 'Введіть повний номер місця (напр. 07-A-12)...';
+        hint.innerHTML = '<i data-lucide="info" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i><span>Для складського місця працює <strong>тільки точний збіг</strong> за повним номером (частковий пошук вимкнено).</span>';
+      }
+    }
+
+    function renderResults() {
+      const wrapper = document.getElementById('results-wrapper');
+      const tbody = document.getElementById('results-tbody');
+      const cards = document.getElementById('results-cards');
+      const emptyEl = document.getElementById('results-empty');
+      const emptyHint = document.getElementById('results-empty-hint');
+      const countEl = document.getElementById('results-count');
+      const dupBadge = document.getElementById('dup-summary-badge');
+      const exportBtn = document.getElementById('btn-export-csv');
+
+      const hasQuery = cleanStr(state.query).length > 0;
+      if (!state.selectedWhId || (!hasQuery && !state.showAll)) {
+        wrapper.classList.add('hidden');
+        state.lastResults = [];
+        return;
+      }
+
+      wrapper.classList.remove('hidden');
+      const items = getFilteredItems();
+      state.lastResults = items;
+      countEl.textContent = items.length.toLocaleString('uk-UA');
+      exportBtn.disabled = items.length === 0;
+      exportBtn.classList.toggle('opacity-50', items.length === 0);
+
+      if (items.length === 0) {
+        tbody.innerHTML = '';
+        cards.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        dupBadge.classList.add('hidden');
+        if (state.searchMode === 'loc') {
+          emptyHint.textContent = 'Пошук за складським місцем працює лише за повним номером (наприклад, 07-A-12). Перевірте, чи немає зайвих символів або дефісів.';
+        } else if (state.searchMode === 'nsn') {
+          emptyHint.textContent = 'Позицій із таким NSN або останніми 4 цифрами не знайдено на обраному складі.';
+        } else {
+          emptyHint.textContent = 'За такою назвою нічого не знайдено. Спробуйте коротше слово або інший склад.';
+        }
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+
+      const { nsnCounts, descCounts } = computeDuplicates(items);
+      const dupCount = items.filter(it => (nsnCounts[normalizeNsn(it.nsn)] || 0) > 1 || (descCounts[cleanStr(it.desc).toLowerCase()] || 0) > 1).length;
+      if (dupCount > 0) {
+        dupBadge.textContent = `Є повтори / дублі: ${dupCount}`;
+        dupBadge.classList.remove('hidden');
+      } else {
+        dupBadge.classList.add('hidden');
+      }
+
+      // Render capped DOM for huge "show all" lists (>500 rows) with notice
+      const MAX_RENDER = 500;
+      const toRender = items.slice(0, MAX_RENDER);
+
+      tbody.innerHTML = toRender.map(item => {
+        const nk = normalizeNsn(item.nsn);
+        const dk = cleanStr(item.desc).toLowerCase();
+        const isNsnDup = nk && nsnCounts[nk] > 1;
+        const isDescDup = dk && descCounts[dk] > 1;
+        const rowBg = isNsnDup ? 'bg-amber-50/40 hover:bg-amber-50' : 'hover:bg-slate-50';
+
+        return `
+          <tr data-item-id="${item._id}" class="result-row cursor-pointer transition-colors ${rowBg}">
+            <td class="py-3 px-4 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+              <div class="flex flex-col gap-1">
+                <span>${highlightText(item.nsn, state.query, state.searchMode === 'nsn' ? 'nsn' : '')}</span>
+                ${isNsnDup ? `<span class="inline-flex w-fit text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Дубль NSN ×${nsnCounts[nk]}</span>` : ''}
+              </div>
+            </td>
+            <td class="py-3 px-4 text-slate-800">
+              <div class="font-medium leading-snug">${highlightText(item.desc, state.query, state.searchMode === 'desc' ? 'desc' : '')}</div>
+              ${isDescDup && !isNsnDup ? `<span class="inline-flex mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Схожа назва ×${descCounts[dk]}</span>` : ''}
+            </td>
+            <td class="py-3 px-4 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+              ${escapeHtml(formatQty(item))}
+            </td>
+            <td class="py-3 px-4 font-mono text-xs font-medium text-slate-800 tabular-nums whitespace-nowrap">
+              <span class="inline-flex px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200">${escapeHtml(item.loc || '—')}</span>
+            </td>
+            <td class="py-3 px-4 text-right font-medium text-slate-900 tabular-nums whitespace-nowrap">
+              ${escapeHtml(formatPrice(item))}
+            </td>
+          </tr>
+        `;
+      }).join('') + (items.length > MAX_RENDER ? `
+        <tr>
+          <td colspan="5" class="py-3 px-4 text-center text-xs text-slate-500 bg-slate-50">
+            Показано перші ${MAX_RENDER} із ${items.length.toLocaleString('uk-UA')} позицій. Уточніть запит пошуку, щоб побачити потрібні рядки.
+          </td>
+        </tr>
+      ` : '');
+
+      cards.innerHTML = toRender.map(item => {
+        const nk = normalizeNsn(item.nsn);
+        const dk = cleanStr(item.desc).toLowerCase();
+        const isNsnDup = nk && nsnCounts[nk] > 1;
+        const isDescDup = dk && descCounts[dk] > 1;
+
+        return `
+          <div data-item-id="${item._id}" class="result-row p-4 cursor-pointer active:bg-slate-50 transition-colors ${isNsnDup ? 'bg-amber-50/40' : ''}">
+            <div class="flex items-start justify-between gap-2 mb-1">
+              <span class="font-mono text-xs font-semibold text-blue-700 tabular-nums">${highlightText(item.nsn, state.query, state.searchMode === 'nsn' ? 'nsn' : '')}</span>
+              ${isNsnDup ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Дубль ×${nsnCounts[nk]}</span>` : isDescDup ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Схоже ×${descCounts[dk]}</span>` : ''}
+            </div>
+            <div class="text-sm font-medium text-slate-900 leading-snug mb-3">
+              ${highlightText(item.desc, state.query, state.searchMode === 'desc' ? 'desc' : '')}
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-xs bg-slate-50 rounded-lg p-2.5 border border-slate-200/80">
+              <div>
+                <div class="text-[10px] text-slate-500">Кількість</div>
+                <div class="font-semibold text-slate-900 tabular-nums mt-0.5">${escapeHtml(formatQty(item))}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-500">Місце</div>
+                <div class="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">${escapeHtml(item.loc || '—')}</div>
+              </div>
+              <div class="text-right">
+                <div class="text-[10px] text-slate-500">Ціна</div>
+                <div class="font-semibold text-slate-900 tabular-nums mt-0.5">${escapeHtml(formatPrice(item))}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('') + (items.length > MAX_RENDER ? `
+        <div class="p-3 text-center text-xs text-slate-500 bg-slate-50">
+          Показано перші ${MAX_RENDER} із ${items.length.toLocaleString('uk-UA')} позицій. Уточніть пошук.
+        </div>
+      ` : '');
+
+      // Attach click handlers for detail modal
+      const allRows = document.querySelectorAll('.result-row');
+      allRows.forEach(row => {
+        row.addEventListener('click', () => {
+          const itemId = row.dataset.itemId;
+          const found = items.find(i => i._id === itemId);
+          if (found) openDetailModal(found);
+        });
+      });
+    }
+
+    function renderImportSlots() {
+      const container = document.getElementById('import-slots-container');
+      container.innerHTML = state.warehouses.map((wh, idx) => {
+        const hasData = wh.items.length > 0;
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col gap-4">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0 flex-1">
+                <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                  <span class="text-xs font-bold">${idx + 1}</span>
+                </div>
+                <input
+                  type="text"
+                  data-rename-wh="${wh.id}"
+                  value="${escapeHtml(wh.name)}"
+                  class="wh-name-input w-full text-sm font-semibold text-slate-900 bg-transparent border border-transparent hover:border-slate-300 focus:border-blue-500 focus:bg-white rounded-lg px-2 py-1 focus:outline-none transition-colors"
+                  title="Натисніть, щоб перейменувати склад"
+                />
+              </div>
+              ${hasData ? `
+                <button type="button" data-clear-wh="${wh.id}" class="text-xs text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors shrink-0">
+                  Очистити
+                </button>
+              ` : ''}
+            </div>
+
+            <!-- Status Pill -->
+            <div class="flex items-center justify-between text-xs px-3 py-2 rounded-lg ${hasData ? (wh.isDemo ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200') : 'bg-slate-50 text-slate-500 border border-slate-200'}">
+              <span class="font-medium flex items-center gap-1.5">
+                <i data-lucide="${hasData ? 'check-circle-2' : 'circle-dashed'}" class="w-3.5 h-3.5"></i>
+                ${hasData ? `${wh.items.length.toLocaleString('uk-UA')} ${pluralPos(wh.items.length)}${wh.isDemo ? ' (демо)' : ''}` : 'Немає даних'}
+              </span>
+              <span class="truncate max-w-[160px] text-[11px] opacity-80">${escapeHtml(wh.fileName || '')}</span>
+            </div>
+
+            <!-- Drag & Drop Zone -->
+            <div
+              data-drop-wh="${wh.id}"
+              class="drop-zone border-2 border-dashed border-slate-300 rounded-xl p-6 text-center transition-colors hover:border-blue-400 hover:bg-blue-50/30 cursor-pointer"
+            >
+              <input type="file" id="file-input-${wh.id}" data-file-wh="${wh.id}" accept=".xlsx,.xls,.csv,.tsv,.txt" class="hidden" />
+              <div class="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-2.5">
+                <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+              </div>
+              <p class="text-sm font-medium text-slate-800">Перетягніть файл сюди або <span class="text-blue-600 underline underline-offset-2">оберіть</span></p>
+              <p class="text-xs text-slate-400 mt-1">.xlsx, .xls, .csv, .tsv, .txt</p>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex items-center gap-2">
+              <button type="button" data-open-paste="${wh.id}" class="flex-1 py-2 px-3 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-colors flex items-center justify-center gap-1.5">
+                <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+                <span>Вставити текст таблиці</span>
+              </button>
+              ${hasData ? `
+                <button type="button" data-select-and-search="${wh.id}" class="py-2 px-3 text-xs font-medium rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition-colors flex items-center gap-1.5 shrink-0">
+                  <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                  <span>Шукати</span>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Rename inputs
+      container.querySelectorAll('.wh-name-input').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const wh = state.warehouses.find(w => w.id === inp.dataset.renameWh);
+          if (wh && cleanStr(inp.value)) {
+            wh.name = cleanStr(inp.value);
+            saveStateToStorage();
+            renderWarehouseSelector();
+            renderSearchPanelState();
+          }
+        });
+      });
+
+      // Clear warehouse
+      container.querySelectorAll('[data-clear-wh]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wh = state.warehouses.find(w => w.id === btn.dataset.clearWh);
+          if (!wh) return;
+          wh.items = [];
+          wh.fileName = '';
+          wh.isDemo = false;
+          wh.updatedAt = null;
+          if (state.selectedWhId === wh.id) {
+            state.selectedWhId = null;
+            state.query = '';
+            state.showAll = false;
+          }
+          saveStateToStorage();
+          renderAll();
+          showToast(`Дані «${wh.name}» очищено.`, 'info');
+        });
+      });
+
+      // Drop zones & file inputs
+      container.querySelectorAll('[data-drop-wh]').forEach(zone => {
+        const whId = zone.dataset.dropWh;
+        const input = document.getElementById(`file-input-${whId}`);
+
+        zone.addEventListener('click', () => input.click());
+        input.addEventListener('change', (e) => {
+          if (e.target.files && e.target.files[0]) {
+            handleFileImport(whId, e.target.files[0]);
+            e.target.value = '';
+          }
+        });
+
+        zone.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          zone.classList.add('drop-zone-active');
+        });
+        zone.addEventListener('dragleave', () => {
+          zone.classList.remove('drop-zone-active');
+        });
+        zone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          zone.classList.remove('drop-zone-active');
+          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (file) handleFileImport(whId, file);
+        });
+      });
+
+      // Paste modal buttons
+      container.querySelectorAll('[data-open-paste]').forEach(btn => {
+        btn.addEventListener('click', () => openPasteModal(btn.dataset.openPaste));
+      });
+
+      // Quick "Select and search"
+      container.querySelectorAll('[data-select-and-search]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedWhId = btn.dataset.selectAndSearch;
+          state.activeTab = 'search';
+          state.showAll = false;
+          renderAll();
+          const input = document.getElementById('search-input');
+          if (input) setTimeout(() => input.focus(), 40);
+        });
+      });
+    }
+
+    // =========================================================
+    // Modals & Helpers
+    // =========================================================
+    function openPasteModal(whId) {
+      const wh = state.warehouses.find(w => w.id === whId);
+      if (!wh) return;
+      state.pasteTargetWhId = whId;
+      document.getElementById('paste-modal-wh-name').textContent = wh.name;
+      document.getElementById('paste-textarea').value = '';
+      document.getElementById('paste-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('paste-textarea').focus(), 40);
+    }
+
+    function closePasteModal() {
+      document.getElementById('paste-modal').classList.add('hidden');
+      state.pasteTargetWhId = null;
+    }
+
+    function openDetailModal(item) {
+      state.currentDetailItem = item;
+      document.getElementById('detail-nsn').textContent = item.nsn || 'Без NSN';
+      document.getElementById('detail-desc').textContent = item.desc || 'Без опису';
+      document.getElementById('detail-qty').textContent = formatQty(item);
+      document.getElementById('detail-loc').textContent = item.loc || '—';
+      document.getElementById('detail-price').textContent = formatPrice(item);
+
+      const fieldsContainer = document.getElementById('detail-all-fields');
+      const entries = Object.entries(item.raw || {});
+      fieldsContainer.innerHTML = entries.map(([k, v]) => `
+        <div class="grid grid-cols-5 gap-2 px-3 py-2 bg-white hover:bg-slate-50">
+          <div class="col-span-2 text-slate-500 font-medium break-words">${escapeHtml(k)}</div>
+          <div class="col-span-3 text-slate-900 tabular-nums break-words">${escapeHtml(v || '—')}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('detail-modal').classList.remove('hidden');
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detail-modal').classList.add('hidden');
+      state.currentDetailItem = null;
+    }
+
+    function copyTextToClipboard(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => showToast('NSN скопійовано', 'success')).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('NSN скопійовано', 'success');
+      } catch (e) {
+        showToast('Не вдалося скопіювати', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function exportResultsCsv() {
+      if (!state.lastResults || state.lastResults.length === 0) return;
+      const wh = state.warehouses.find(w => w.id === state.selectedWhId);
+      const header = ['NSN', 'Опис', 'Кількість', 'Од. вим.', 'Місце', 'Ціна'];
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = state.lastResults.map(it => [
+        it.nsn,
+        it.desc,
+        !Number.isNaN(it.qty) ? String(it.qty).replace('.', ',') : it.qtyRaw,
+        it.unit,
+        it.loc,
+        !Number.isNaN(it.price) ? it.price.toFixed(2).replace('.', ',') : it.priceRaw
+      ].map(esc).join(';'));
+
+      const csv = '\uFEFF' + [header.map(esc).join(';'), ...rows].join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeWh = (wh ? wh.name : 'warehouse').replace(/[^\wа-яА-ЯіІїЇєЄґҐ\-]/g, '_');
+      a.download = `пошук_${safeWh}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Експортовано ${state.lastResults.length} рядків у CSV`, 'success');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        warning: 'bg-amber-900 text-white border-amber-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      el.className = `px-4 py-2.5 rounded-xl border text-xs font-medium shadow-lg fade-in ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s';
+        setTimeout(() => el.remove(), 260);
+      }, 3400);
+    }
+
+    // =========================================================
+    // Event Listeners Setup
+    // =========================================================
+    function initEvents() {
+      document.getElementById('tab-search').addEventListener('click', () => {
+        state.activeTab = 'search';
+        renderAll();
+      });
+      document.getElementById('tab-import').addEventListener('click', () => {
+        state.activeTab = 'import';
+        renderAll();
+      });
+      document.getElementById('btn-back-to-search').addEventListener('click', () => {
+        state.activeTab = 'search';
+        renderAll();
+      });
+      document.getElementById('btn-banner-import').addEventListener('click', () => {
+        state.activeTab = 'import';
+        renderAll();
+      });
+      document.getElementById('btn-banner-dismiss').addEventListener('click', () => {
+        state.bannerDismissed = true;
+        saveStateToStorage();
+        renderDemoBanner();
+      });
+      document.getElementById('btn-reset-warehouse').addEventListener('click', () => {
+        state.selectedWhId = null;
+        state.query = '';
+        state.showAll = false;
+        renderAll();
+      });
+
+      // Mode buttons
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!state.selectedWhId) return;
+          state.searchMode = btn.dataset.mode;
+          renderSearchPanelState();
+          renderResults();
+          if (window.lucide) lucide.createIcons();
+          document.getElementById('search-input').focus();
+        });
+      });
+
+      // Search input
+      const searchInput = document.getElementById('search-input');
+      searchInput.addEventListener('input', () => {
+        state.query = searchInput.value;
+        state.showAll = false;
+        document.getElementById('btn-clear-search').classList.toggle('hidden', !state.query);
+        renderResults();
+      });
+
+      document.getElementById('btn-clear-search').addEventListener('click', () => {
+        state.query = '';
+        state.showAll = false;
+        searchInput.value = '';
+        document.getElementById('btn-clear-search').classList.add('hidden');
+        renderResults();
+        searchInput.focus();
+      });
+
+      document.getElementById('btn-show-all').addEventListener('click', () => {
+        if (!state.selectedWhId) return;
+        state.showAll = true;
+        state.query = '';
+        searchInput.value = '';
+        document.getElementById('btn-clear-search').classList.remove('hidden');
+        renderResults();
+      });
+
+      document.getElementById('btn-export-csv').addEventListener('click', exportResultsCsv);
+
+      // Paste modal
+      document.getElementById('btn-close-paste-modal').addEventListener('click', closePasteModal);
+      document.getElementById('btn-cancel-paste').addEventListener('click', closePasteModal);
+      document.getElementById('btn-confirm-paste').addEventListener('click', () => {
+        const text = document.getElementById('paste-textarea').value;
+        if (!text.trim()) {
+          showToast('Вставте текст таблиці перед імпортом.', 'warning');
+          return;
+        }
+        handlePasteImport(state.pasteTargetWhId, text);
+      });
+      document.getElementById('paste-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'paste-modal') closePasteModal();
+      });
+
+      // Detail modal
+      document.getElementById('btn-close-detail').addEventListener('click', closeDetailModal);
+      document.getElementById('btn-close-detail-footer').addEventListener('click', closeDetailModal);
+      document.getElementById('detail-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'detail-modal') closeDetailModal();
+      });
+      document.getElementById('btn-copy-nsn').addEventListener('click', () => {
+        if (state.currentDetailItem && state.currentDetailItem.nsn) {
+          copyTextToClipboard(state.currentDetailItem.nsn);
+        }
+      });
+
+      // Escape key closes modals
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closePasteModal();
+          closeDetailModal();
+        }
+      });
+    }
+
+    // Boot
+    initEvents();
+    renderAll();
+    loadStateFromStorage();
+  </script>
+</body>
+</html>
